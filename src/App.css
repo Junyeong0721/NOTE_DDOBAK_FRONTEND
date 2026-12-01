@@ -210,6 +210,23 @@
 }
 
 /* 종이 위쪽 모서리에 붙은 과목 인덱스 스티커 */
+.published-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--yellow);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.note-menu button svg {
+  width: 16px;
+  height: 16px;
+}
+
 .thumb-tab {
   position: absolute;
   top: -1px;
