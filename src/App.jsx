@@ -97,11 +97,13 @@ function App({ user, onLogout }) {
   }
 
   async function handleDelete(id) {
-    const published = notes.find((n) => n.id === id)?.published
-    const message = published
-      ? '이 노트를 삭제할까요? 삭제하면 되돌릴 수 없어요.\n커뮤니티 공개본은 남고, 그 뒤엔 공개를 그만할 수 없어요. 먼저 공개를 그만하려면 취소하고 [커뮤니티 공개 설정]을 눌러 주세요.'
-      : '이 노트를 삭제할까요? 삭제하면 되돌릴 수 없어요.'
-    if (!window.confirm(message)) return
+    const note = notes.find((n) => n.id === id)
+    if (note?.published) {
+      // 공개 중이면 먼저 공개를 그만해야 지울 수 있다 (서버도 409로 막음)
+      if (window.confirm('커뮤니티에 공개 중인 노트는 삭제할 수 없어요.\n공개 설정을 열어 공개를 그만할까요?')) setPublishing(note)
+      return
+    }
+    if (!window.confirm('이 노트를 삭제할까요? 삭제하면 되돌릴 수 없어요.')) return
     try {
       await deleteNote(id)
       await refresh()
