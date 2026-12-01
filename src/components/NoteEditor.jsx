@@ -215,9 +215,9 @@ export default function NoteEditor({ noteId, folder, onBack, settings = DEFAULT_
       else if (e.pointerType === 'touch' && mine.delete(e.pointerId)) pan.up(e.pointerId)
     }
     el.addEventListener('pointerdown', onDown)
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
-    window.addEventListener('pointercancel', onUp)
+    window.addEventListener('pointermove', onMove, { passive: true })
+    window.addEventListener('pointerup', onUp, { passive: true })
+    window.addEventListener('pointercancel', onUp, { passive: true })
     return () => {
       el.removeEventListener('pointerdown', onDown)
       window.removeEventListener('pointermove', onMove)

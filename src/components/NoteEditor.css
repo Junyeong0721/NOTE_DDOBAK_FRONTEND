@@ -3,6 +3,18 @@
   display: flex;
   flex-direction: column;
   height: 100dvh;
+  /* 손바닥·펜슬이 도구 이름 같은 글자를 길게 눌러도 텍스트 선택(복사하기 팝업)이 뜨지 않게.
+     선택 모드가 되면 펜 입력 일부를 Safari가 가져가 쓰기가 끊긴다 */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.editor input,
+.editor textarea,
+.editor .summary-panel {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 /* ---------- 상단 바 ---------- */
