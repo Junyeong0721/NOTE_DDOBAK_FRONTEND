@@ -214,11 +214,21 @@ export default function NoteEditor({ noteId, folder, onBack, settings = DEFAULT_
       if (e.pointerType === 'pen') pan.penActive()
       else if (e.pointerType === 'touch' && mine.delete(e.pointerId)) pan.up(e.pointerId)
     }
+    // iPad Safari는 펜슬·손가락을 길게 누르거나 빠르게 다시 찍으면 텍스트 선택·확대 같은 자기 동작을 먼저 살핀다.
+    // 그동안 펜 입력이 잠깐 끊기므로(획 앞부분이 안 써짐) 필기 영역에서는 기본 동작을 막는다. 버튼·입력칸은 그대로
+    const blockNative = (e) => {
+      if (e.target instanceof Element && e.target.closest('button, a, input, textarea, select, label, [role="menu"]')) return
+      if (e.cancelable) e.preventDefault()
+    }
+    el.addEventListener('touchstart', blockNative, { passive: false })
+    el.addEventListener('touchmove', blockNative, { passive: false })
     el.addEventListener('pointerdown', onDown)
     window.addEventListener('pointermove', onMove, { passive: true })
     window.addEventListener('pointerup', onUp, { passive: true })
     window.addEventListener('pointercancel', onUp, { passive: true })
     return () => {
+      el.removeEventListener('touchstart', blockNative)
+      el.removeEventListener('touchmove', blockNative)
       el.removeEventListener('pointerdown', onDown)
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
