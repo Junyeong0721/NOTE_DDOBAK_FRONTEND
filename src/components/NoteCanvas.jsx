@@ -7,34 +7,29 @@ import { ensureFont } from '../note/fonts'
 import { clientToPage, hitStroke } from '../note/geometry'
 import { handleAt, moveStrokes, resizeFactor, resizeStrokes, selectStrokes, selectionBBox } from '../note/lasso'
 import { SELECTION_PAD, drawPage } from '../note/render'
-import { effectiveDpr, pinchDistance } from '../note/zoom'
+import { effectiveDpr } from '../note/zoom'
 
-const PALM_GUARD_MS = 1500 // 펜을 쓴 직후 손바닥 터치로 화면이 밀리지 않게
 const SELECTION_GRAB_PAD = 14 // 선택 상자 주변 이만큼은 "잡아서 옮기기"로 본다
 const HANDLE_GRAB = 20 // 모서리 손잡이를 이만큼(페이지 좌표) 안에서 누르면 크기 바꾸기
 const LASSO_STEP = 3 // 올가미 점 간격(페이지 좌표)
 
 const inside = (pt, box, pad) => pt.x >= box.minX - pad && pt.x <= box.maxX + pad && pt.y >= box.minY - pad && pt.y <= box.maxY + pad
-const center = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 
 /**
  * 한 페이지 필기 캔버스.
- * - 펜(Apple Pencil)과 마우스만 쓰고 그린다. 손가락은 한 개면 화면 이동, 두 개면 확대·축소.
+ * - 펜(Apple Pencil)과 마우스만 쓰고 그린다. 손가락(화면 이동·확대)은 NoteEditor가 화면 전체에서 처리한다 (note/touchPan).
  * - 도구: pen, highlighter, eraser, lasso. 쓰는 중인 획은 ref에만 두고 펜을 뗄 때 onStrokesChange로 넘긴다.
  */
 export default function NoteCanvas({
   strokes, onStrokesChange, tool, color, width,
   showGuides, lines, showLines, lineLabels, corrections, focusBox, fontId, eraserSize = 10, eraserMode = 'part',
-  selectionIds, onSelectionChange, onPenDown, onPinch, scrollContainer,
+  selectionIds, onSelectionChange, onPenDown,
 }) {
   const canvasRef = useRef(null)
   const scaleRef = useRef(1)
   const dprRef = useRef(1)
   const activeRef = useRef(null) // { pointerId, mode: 'draw'|'erase'|'lasso'|'move', ... }
   const erasedRef = useRef(null)
-  const touchesRef = useRef(new Map()) // 손가락 pointerId → { x, y }
-  const pinchRef = useRef(null) // { startDist }
-  const lastPenRef = useRef(0)
   const frameRef = useRef(0)
   const viewRef = useRef(null)
   const hoverRef = useRef(null) // 지우개 동그라미를 보여 줄 펜·마우스 위치
@@ -126,52 +121,13 @@ export default function NoteCanvas({
     }
   }
 
-  // ---------- 손가락: 이동과 핀치 ----------
-  function touchDown(e) {
-    if (activeRef.current || Date.now() - lastPenRef.current < PALM_GUARD_MS) return
-    touchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    canvasRef.current.setPointerCapture(e.pointerId)
-    if (touchesRef.current.size === 2) {
-      const [a, b] = [...touchesRef.current.values()]
-      pinchRef.current = { startDist: pinchDistance(a, b) }
-      const c = center(a, b)
-      onPinch?.({ phase: 'start', ratio: 1, clientX: c.x, clientY: c.y })
-    }
-  }
-
-  function touchMove(e) {
-    const touches = touchesRef.current
-    const prev = touches.get(e.pointerId)
-    if (!prev) return
-    const next = { x: e.clientX, y: e.clientY }
-    touches.set(e.pointerId, next)
-    if (touches.size >= 2 && pinchRef.current) {
-      const [a, b] = [...touches.values()]
-      const c = center(a, b)
-      onPinch?.({ phase: 'move', ratio: pinchDistance(a, b) / pinchRef.current.startDist, clientX: c.x, clientY: c.y })
-    } else if (touches.size === 1 && scrollContainer?.current) {
-      scrollContainer.current.scrollLeft -= next.x - prev.x
-      scrollContainer.current.scrollTop -= next.y - prev.y
-    }
-  }
-
-  function touchUp(e) {
-    if (!touchesRef.current.delete(e.pointerId)) return
-    if (pinchRef.current && touchesRef.current.size < 2) {
-      pinchRef.current = null
-      onPinch?.({ phase: 'end' })
-    }
-  }
-
   // ---------- 펜·마우스 ----------
   function handlePointerDown(e) {
-    if (e.pointerType === 'touch') return touchDown(e)
+    if (e.pointerType === 'touch') return
     if (e.pointerType === 'mouse' && e.button !== 0) return
     if (activeRef.current) return
     e.preventDefault()
     canvasRef.current.setPointerCapture(e.pointerId)
-    touchesRef.current.clear()
-    lastPenRef.current = Date.now()
     onPenDown?.()
 
     const pt = toPage(e)
@@ -224,7 +180,7 @@ export default function NoteCanvas({
   }
 
   function handlePointerMove(e) {
-    if (e.pointerType === 'touch') return touchMove(e)
+    if (e.pointerType === 'touch') return
     const active = activeRef.current
     if (!active && tool === 'eraser') {
       hoverRef.current = toPage(e) // 펜을 대기 전에도 지우개 크기를 동그라미로 보여 준다
@@ -233,7 +189,6 @@ export default function NoteCanvas({
     }
     if (!active || e.pointerId !== active.pointerId) return
     e.preventDefault()
-    lastPenRef.current = Date.now()
     const coalesced = e.nativeEvent.getCoalescedEvents?.() ?? []
     const events = coalesced.length > 0 ? coalesced : [e]
     for (const ev of events) {
@@ -259,11 +214,10 @@ export default function NoteCanvas({
   }
 
   function handlePointerUp(e) {
-    if (e.pointerType === 'touch') return touchUp(e)
+    if (e.pointerType === 'touch') return
     const active = activeRef.current
     if (!active || e.pointerId !== active.pointerId) return
     activeRef.current = null
-    lastPenRef.current = Date.now()
     const v = viewRef.current
 
     if (active.mode === 'erase-part') {

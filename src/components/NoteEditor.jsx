@@ -14,6 +14,7 @@ import { renderThumbnail } from '../note/thumbnail'
 import { tidyPage, untidyPage } from '../note/tidy'
 import { HIGHLIGHTER_COLORS, PEN_COLORS, isHighlighter } from '../note/tools'
 import { loadToolPrefs, saveToolPrefs } from '../note/toolPrefs'
+import { createTouchPan } from '../note/touchPan'
 import { clampZoom, zoomAround } from '../note/zoom'
 import { DEFAULT_SETTINGS } from '../settings'
 import CorrectionBar from './CorrectionBar'
@@ -184,7 +185,58 @@ export default function NoteEditor({ noteId, folder, onBack, onViewPost, setting
   const handlePinch = useCallback(({ phase, ratio, clientX, clientY }) => {
     if (phase === 'start') pinchStartRef.current = zoomRef.current
     else if (phase === 'move') applyZoom(pinchStartRef.current * ratio, clientX, clientY)
+    else if (phase === 'cancel') setZoom(pinchStartRef.current) // 손바닥이 만든 확대는 되돌린다
   }, [applyZoom])
+
+  // 손가락은 편집 화면 전체에서 직접 처리한다 (종이 밖 여백에서도 손바닥으로 화면이 밀리지 않게).
+  // 펜이 닿는 순간 화면에 남아 있는 손은 손바닥으로 보고, 그 손이 밀어 놓은 화면을 되돌린다
+  const pinchHandlerRef = useRef(handlePinch)
+  pinchHandlerRef.current = handlePinch
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return undefined
+    const pan = createTouchPan({
+      getScroll: () => ({ left: el.scrollLeft, top: el.scrollTop }),
+      setScroll: ({ left, top }) => {
+        el.scrollLeft = left
+        el.scrollTop = top
+      },
+      onPinch: (p) => pinchHandlerRef.current(p),
+    })
+    const mine = new Set() // 이 화면에서 시작한 손가락
+    const onDown = (e) => {
+      if (e.pointerType === 'pen') pan.penDown()
+      else if (e.pointerType === 'touch' && pan.down(e.pointerId, e.clientX, e.clientY)) mine.add(e.pointerId)
+    }
+    const onMove = (e) => {
+      if (e.pointerType === 'pen') pan.penActive() // 쓰는 중이거나 펜슬을 가까이 댐
+      else if (e.pointerType === 'touch' && mine.has(e.pointerId)) pan.move(e.pointerId, e.clientX, e.clientY)
+    }
+    const onUp = (e) => {
+      if (e.pointerType === 'pen') pan.penActive()
+      else if (e.pointerType === 'touch' && mine.delete(e.pointerId)) pan.up(e.pointerId)
+    }
+    // iPad Safari는 펜슬·손가락을 길게 누르거나 빠르게 다시 찍으면 텍스트 선택·확대 같은 자기 동작을 먼저 살핀다.
+    // 그동안 펜 입력이 잠깐 끊기므로(획 앞부분이 안 써짐) 필기 영역에서는 기본 동작을 막는다. 버튼·입력칸은 그대로
+    const blockNative = (e) => {
+      if (e.target instanceof Element && e.target.closest('button, a, input, textarea, select, label, [role="menu"]')) return
+      if (e.cancelable) e.preventDefault()
+    }
+    el.addEventListener('touchstart', blockNative, { passive: false })
+    el.addEventListener('touchmove', blockNative, { passive: false })
+    el.addEventListener('pointerdown', onDown)
+    window.addEventListener('pointermove', onMove, { passive: true })
+    window.addEventListener('pointerup', onUp, { passive: true })
+    window.addEventListener('pointercancel', onUp, { passive: true })
+    return () => {
+      el.removeEventListener('touchstart', blockNative)
+      el.removeEventListener('touchmove', blockNative)
+      el.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+    }
+  }, [ready])
 
   // PC: Ctrl + 휠(트랙패드 핀치)로 확대·축소
   useEffect(() => {
@@ -480,8 +532,6 @@ export default function NoteEditor({ noteId, folder, onBack, onViewPost, setting
                   selectionIds={selectedIds}
                   onSelectionChange={(ids) => setSelection(ids.length ? { pageIndex: i, ids } : null)}
                   onPenDown={handlePenDown}
-                  onPinch={handlePinch}
-                  scrollContainer={scrollRef}
                 />
                 {box && (
                   <SelectionBar
