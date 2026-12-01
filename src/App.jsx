@@ -257,7 +257,6 @@ function App({ user, onLogout }) {
         <PublishDialog
           noteId={publishing.id}
           noteTitle={publishing.title}
-          folderName={folders.find((f) => f.id === publishing.folderId)?.name ?? null}
           hasSummary={Boolean(publishing.summary)}
           saving={false}
           onChange={refresh}

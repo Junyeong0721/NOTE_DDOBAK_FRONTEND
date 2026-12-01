@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { listPosts, listSubjects } from '../../api/community'
+import { listPosts } from '../../api/community'
 import { BackIcon } from '../Icons'
 import Logo from '../Logo'
 import CommunityList from './CommunityList'
@@ -10,8 +10,7 @@ const SEARCH_DELAY_MS = 300
 
 /** 커뮤니티: 목록과 공개 노트 보기. postId가 있으면 그 노트를 연다 */
 export default function Community({ postId, onPostId, onExit, onOpenNote }) {
-  const [filters, setFilters] = useState({ sort: 'latest', subject: '', q: '' })
-  const [subjects, setSubjects] = useState([])
+  const [filters, setFilters] = useState({ sort: 'latest', q: '' })
   const [items, setItems] = useState([])
   const [page, setPage] = useState(0)
   const [hasMore, setHasMore] = useState(false)
@@ -42,10 +41,6 @@ export default function Community({ postId, onPostId, onExit, onOpenNote }) {
     return () => clearTimeout(t)
   }, [filters, load])
 
-  useEffect(() => {
-    listSubjects().then(setSubjects).catch(() => {})
-  }, [])
-
   const changePost = useCallback((id, change) => {
     setItems((list) => list.map((p) => (p.id === id ? { ...p, ...change } : p)))
   }, [])
@@ -65,7 +60,6 @@ export default function Community({ postId, onPostId, onExit, onOpenNote }) {
           <CommunityList
             filters={filters}
             onFilters={(change) => setFilters((f) => ({ ...f, ...change }))}
-            subjects={subjects}
             items={items}
             hasMore={hasMore}
             loading={loading}

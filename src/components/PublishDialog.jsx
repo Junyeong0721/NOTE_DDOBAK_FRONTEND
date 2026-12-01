@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { getPublish, listSubjects, savePublish, unpublish } from '../api/community'
+import { getPublish, savePublish, unpublish } from '../api/community'
 import { countLabel } from '../community/format'
-import { SUBJECT_MAX, suggestSubjects } from '../community/subjects'
 
 /**
  * 노트 안 [공개] 창. 공개하면 지금 모습이 복사돼 고정되고, [공개본 업데이트]를 눌러야 바뀐다.
@@ -9,12 +8,10 @@ import { SUBJECT_MAX, suggestSubjects } from '../community/subjects'
  * hasWriting: 모르면(노트 목록에서 열 때) undefined → 막지 않고 서버가 판단
  * onChange: 공개·그만하기 뒤 불림 (목록의 "공개 중" 표시를 새로 고침)
  */
-export default function PublishDialog({ noteId, noteTitle, folderName, hasWriting, hasSummary, saving, onViewPost, onChange, onClose }) {
+export default function PublishDialog({ noteId, noteTitle, hasWriting, hasSummary, saving, onViewPost, onChange, onClose }) {
   const [status, setStatus] = useState(null) // 서버 공개 상태
   const [loadError, setLoadError] = useState('')
-  const [subjects, setSubjects] = useState([])
   const [title, setTitle] = useState(noteTitle)
-  const [subject, setSubject] = useState(folderName ?? '')
   const [intro, setIntro] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -30,12 +27,10 @@ export default function PublishDialog({ noteId, noteTitle, folderName, hasWritin
         setStatus(s)
         if (s.published) {
           setTitle(s.title)
-          setSubject(s.subject)
           setIntro(s.intro ?? '')
         }
       })
       .catch((e) => !cancelled && setLoadError(e.message))
-    listSubjects().then((list) => !cancelled && setSubjects(list)).catch(() => {})
     return () => {
       cancelled = true
     }
@@ -52,7 +47,6 @@ export default function PublishDialog({ noteId, noteTitle, folderName, hasWritin
   }, [status])
 
   const published = Boolean(status?.published)
-  const suggestions = suggestSubjects(folderName, subjects).filter((s) => s !== subject.trim())
 
   async function run(fn, doneMessage) {
     setBusy(true)
@@ -70,7 +64,6 @@ export default function PublishDialog({ noteId, noteTitle, folderName, hasWritin
 
   function validate() {
     if (!title.trim()) return '제목을 입력해 주세요.'
-    if (!subject.trim()) return '과목을 입력해 주세요.'
     return ''
   }
 
@@ -83,11 +76,10 @@ export default function PublishDialog({ noteId, noteTitle, folderName, hasWritin
     }
     const first = !published
     run(async () => {
-      const next = await savePublish(noteId, { title, subject, intro, refreshContent: first || refreshContent })
+      const next = await savePublish(noteId, { title, intro, refreshContent: first || refreshContent })
       setStatus(next)
       if (first) onChange?.()
       setTitle(next.title)
-      setSubject(next.subject)
       setIntro(next.intro ?? '')
     }, first ? '공개했어요. 커뮤니티에서 다른 회원이 볼 수 있어요.' : refreshContent ? '공개본을 지금 노트로 바꿨어요.' : '저장했어요.')
   }
@@ -141,17 +133,6 @@ export default function PublishDialog({ noteId, noteTitle, folderName, hasWritin
               <span>제목</span>
               <input ref={titleRef} value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} />
             </label>
-            <label className="field">
-              <span>과목</span>
-              <input value={subject} maxLength={SUBJECT_MAX} placeholder="예: 수학" onChange={(e) => setSubject(e.target.value)} />
-            </label>
-            {suggestions.length > 0 && (
-              <div className="subject-chips" aria-label="과목 추천">
-                {suggestions.map((s) => (
-                  <button key={s} type="button" className="subject-chip" onClick={() => setSubject(s)}>{s}</button>
-                ))}
-              </div>
-            )}
             <label className="field">
               <span>한 줄 소개 (선택)</span>
               <input value={intro} maxLength={200} placeholder="예: 2강 극한 정의와 예제 3개" onChange={(e) => setIntro(e.target.value)} />

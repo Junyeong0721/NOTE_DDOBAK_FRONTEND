@@ -44,6 +44,7 @@
 
 /* 검색 + 정렬 */
 .community-tools {
+  margin-bottom: 24px;
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
@@ -77,54 +78,6 @@
 .sort-toggle button[aria-pressed='true'] {
   background: var(--ink);
   color: var(--paper);
-  font-weight: 600;
-}
-
-/* 과목 칩: 공개 창 추천과 목록 필터가 같이 쓴다 */
-.subject-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.community-subjects {
-  margin: 14px 0 22px;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  scrollbar-width: thin;
-}
-
-.subject-chip {
-  flex-shrink: 0;
-  padding: 5px 12px;
-  border-radius: 999px;
-  font-size: 14px;
-  white-space: nowrap;
-}
-
-.subject-chip small {
-  color: var(--ink-3);
-  font-size: 12px;
-}
-
-.subject-chip[aria-pressed='true'] {
-  background: rgba(255, 216, 77, 0.55);
-  border-color: color-mix(in srgb, var(--yellow) 70%, var(--ink));
-  font-weight: 600;
-}
-
-.subject-tag {
-  align-self: flex-start;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 1px 8px;
-  border-left: 3px solid var(--sky);
-  background: color-mix(in srgb, var(--sky) 10%, var(--paper));
-  color: var(--ink-2);
-  font-size: 12px;
   font-weight: 600;
 }
 

@@ -538,7 +538,6 @@ export default function NoteEditor({ noteId, folder, onBack, onViewPost, setting
         <PublishDialog
           noteId={noteId}
           noteTitle={title.trim()}
-          folderName={folder?.name ?? null}
           hasWriting={pages.some((p) => p.strokes.length > 0)}
           hasSummary={Boolean(summary)}
           saving={saveState !== 'saved'}

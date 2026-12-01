@@ -103,7 +103,6 @@ export default function CommunityPost({ postId, onBack, onChange, onOpenNote }) 
     <article className="community-post" aria-labelledby="post-title">
       {back}
       <header className="post-head">
-        <span className="subject-tag">{post.subject}</span>
         <h1 id="post-title">{post.title}</h1>
         <p className="post-meta">
           <strong>{post.author}</strong> {publishedLabel(post.publishedAt, post.updatedAt)}
