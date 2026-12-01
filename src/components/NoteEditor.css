@@ -212,6 +212,8 @@
   flex: 1;
   overflow: auto;
   background: var(--bg);
+  touch-action: none; /* 손가락 이동·확대는 직접 처리 (손바닥으로 화면이 밀리지 않게, note/touchPan) */
+  overscroll-behavior: contain;
 }
 
 .pages-inner {
