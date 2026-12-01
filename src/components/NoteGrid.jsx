@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { FOLDER_COLORS } from '../api/folders'
-import { MoreIcon } from './Icons'
+import { MoreIcon, ShareIcon } from './Icons'
 
 const dateFormat = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
-function NoteMenu({ note, folders, onMove, onDelete, onClose }) {
+function NoteMenu({ note, folders, onMove, onPublish, onDelete, onClose }) {
   const ref = useRef(null)
   useEffect(() => {
     const onDown = (e) => !ref.current?.contains(e.target) && onClose()
@@ -27,6 +27,12 @@ function NoteMenu({ note, folders, onMove, onDelete, onClose }) {
         미분류
       </button>
       <hr />
+      {onPublish && (
+        <button type="button" role="menuitem" onClick={onPublish}>
+          <ShareIcon />
+          {note.published ? '커뮤니티 공개 설정' : '커뮤니티에 공개'}
+        </button>
+      )}
       <button type="button" role="menuitem" className="btn-danger" onClick={onDelete}>
         삭제
       </button>
@@ -34,7 +40,7 @@ function NoteMenu({ note, folders, onMove, onDelete, onClose }) {
   )
 }
 
-export default function NoteGrid({ notes, folders, onOpen, onMove, onDelete }) {
+export default function NoteGrid({ notes, folders, onOpen, onMove, onPublish, onDelete }) {
   const [menuFor, setMenuFor] = useState(null)
   const folderById = new Map(folders.map((f) => [f.id, f]))
 
@@ -48,6 +54,7 @@ export default function NoteGrid({ notes, folders, onOpen, onMove, onDelete }) {
               <span className="thumb">
                 {note.thumbnail ? <img src={note.thumbnail} alt="" /> : null}
                 {folder && <span className="thumb-tab" style={{ background: FOLDER_COLORS[folder.color] }} />}
+                {note.published && <span className="published-badge">공개 중</span>}
               </span>
               <span className="note-title">{note.title}</span>
               {note.summary && <span className="note-summary">{note.summary.split('\n')[0]}</span>}
@@ -71,6 +78,10 @@ export default function NoteGrid({ notes, folders, onOpen, onMove, onDelete }) {
                   setMenuFor(null)
                   onMove(note.id, folderId)
                 }}
+                onPublish={onPublish && (() => {
+                  setMenuFor(null)
+                  onPublish(note)
+                })}
                 onDelete={() => {
                   setMenuFor(null)
                   onDelete(note.id)

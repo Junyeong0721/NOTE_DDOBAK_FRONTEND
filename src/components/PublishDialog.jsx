@@ -6,8 +6,10 @@ import { SUBJECT_MAX, suggestSubjects } from '../community/subjects'
 /**
  * 노트 안 [공개] 창. 공개하면 지금 모습이 복사돼 고정되고, [공개본 업데이트]를 눌러야 바뀐다.
  * saving: 자동 저장이 아직 안 끝났으면 공개·업데이트를 잠시 막는다 (서버에 있는 노트가 복사되므로)
+ * hasWriting: 모르면(노트 목록에서 열 때) undefined → 막지 않고 서버가 판단
+ * onChange: 공개·그만하기 뒤 불림 (목록의 "공개 중" 표시를 새로 고침)
  */
-export default function PublishDialog({ noteId, noteTitle, folderName, hasWriting, hasSummary, saving, onViewPost, onClose }) {
+export default function PublishDialog({ noteId, noteTitle, folderName, hasWriting, hasSummary, saving, onViewPost, onChange, onClose }) {
   const [status, setStatus] = useState(null) // 서버 공개 상태
   const [loadError, setLoadError] = useState('')
   const [subjects, setSubjects] = useState([])
@@ -83,6 +85,7 @@ export default function PublishDialog({ noteId, noteTitle, folderName, hasWritin
     run(async () => {
       const next = await savePublish(noteId, { title, subject, intro, refreshContent: first || refreshContent })
       setStatus(next)
+      if (first) onChange?.()
       setTitle(next.title)
       setSubject(next.subject)
       setIntro(next.intro ?? '')
@@ -94,6 +97,7 @@ export default function PublishDialog({ noteId, noteTitle, folderName, hasWritin
       await unpublish(noteId)
       setStatus({ published: false })
       setConfirmStop(false)
+      onChange?.()
     }, '공개를 그만했어요.')
   }
 
@@ -127,7 +131,7 @@ export default function PublishDialog({ noteId, noteTitle, folderName, hasWritin
             {published && status.outdated && (
               <div className="publish-outdated">
                 <p>공개한 뒤에 노트가 바뀌었어요.</p>
-                <button type="button" onClick={() => submit(null, true)} disabled={busy || Boolean(blockedBySave) || !hasWriting}>
+                <button type="button" onClick={() => submit(null, true)} disabled={busy || Boolean(blockedBySave) || hasWriting === false}>
                   공개본 업데이트
                 </button>
               </div>
@@ -153,7 +157,7 @@ export default function PublishDialog({ noteId, noteTitle, folderName, hasWritin
               <input value={intro} maxLength={200} placeholder="예: 2강 극한 정의와 예제 3개" onChange={(e) => setIntro(e.target.value)} />
             </label>
             {!published && hasSummary && <p className="publish-hint">AI 요약도 같이 공개돼요.</p>}
-            {!published && !hasWriting && <p className="error">필기가 있어야 공개할 수 있어요.</p>}
+            {!published && hasWriting === false && <p className="error">필기가 있어야 공개할 수 있어요.</p>}
             {blockedBySave && <p className="publish-hint" role="status">{blockedBySave}</p>}
             {error && <p className="error" role="alert">{error}</p>}
             {notice && <p className="publish-notice" role="status">{notice}</p>}
@@ -175,7 +179,7 @@ export default function PublishDialog({ noteId, noteTitle, folderName, hasWritin
                   </>
                 )}
                 {!published && <button type="button" onClick={onClose}>닫기</button>}
-                <button type="submit" className="btn-primary" disabled={busy || (!published && (!hasWriting || Boolean(blockedBySave)))}>
+                <button type="submit" className="btn-primary" disabled={busy || (!published && (hasWriting === false || Boolean(blockedBySave)))}>
                   {published ? '저장' : '공개하기'}
                 </button>
               </div>

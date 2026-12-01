@@ -13,6 +13,7 @@ import { FONTS_CHANGED } from './note/myFonts'
 import { loadSettings, saveSettings } from './settings'
 import Practice from './components/practice/Practice'
 import Community from './components/community/Community'
+import PublishDialog from './components/PublishDialog'
 import './components/community/Community.css'
 import './App.css'
 
@@ -36,6 +37,7 @@ function App({ user, onLogout }) {
   const [showSettings, setShowSettings] = useState(false)
   const [view, setView] = useState('home') // home | library | practice | community
   const [postId, setPostId] = useState(null) // 커뮤니티에서 보고 있는 공개 노트
+  const [publishing, setPublishing] = useState(null) // 전체 노트에서 공개 창을 연 노트
 
   // 쓰던 글씨체를 [글씨체 더 보기]에서 빼면(연습 화면에서 뺐더라도) 노트 보정 글씨체도 기본으로 돌린다
   useEffect(() => {
@@ -95,7 +97,11 @@ function App({ user, onLogout }) {
   }
 
   async function handleDelete(id) {
-    if (!window.confirm('이 노트를 삭제할까요? 삭제하면 되돌릴 수 없어요.')) return
+    const published = notes.find((n) => n.id === id)?.published
+    const message = published
+      ? '이 노트를 삭제할까요? 삭제하면 되돌릴 수 없어요.\n커뮤니티 공개본은 남고, 그 뒤엔 공개를 그만할 수 없어요. 먼저 공개를 그만하려면 취소하고 [커뮤니티 공개 설정]을 눌러 주세요.'
+      : '이 노트를 삭제할까요? 삭제하면 되돌릴 수 없어요.'
+    if (!window.confirm(message)) return
     try {
       await deleteNote(id)
       await refresh()
@@ -239,11 +245,28 @@ function App({ user, onLogout }) {
             folders={folders}
             onOpen={openNote}
             onMove={handleMove}
+            onPublish={setPublishing}
             onDelete={handleDelete}
           />
         )}
       </main>
       {settingsDialog}
+      {publishing && (
+        <PublishDialog
+          noteId={publishing.id}
+          noteTitle={publishing.title}
+          folderName={folders.find((f) => f.id === publishing.folderId)?.name ?? null}
+          hasSummary={Boolean(publishing.summary)}
+          saving={false}
+          onChange={refresh}
+          onViewPost={(id) => {
+            setPublishing(null)
+            setPostId(id)
+            setView('community')
+          }}
+          onClose={() => setPublishing(null)}
+        />
+      )}
       {dialog && <FolderDialog folder={dialog.folder} onSave={saveFolder} onDelete={removeFolder} onClose={() => setDialog(null)} />}
     </div>
   )
