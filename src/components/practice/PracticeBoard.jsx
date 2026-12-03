@@ -52,17 +52,16 @@ export default function PracticeBoard({ stage, texts, fontId, onFont, onGraded, 
   const written = writtenFlags(strokes, texts.length)
   const unwritten = written.filter((w) => !w).length
 
-  const draw = useCallback(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
+  // 원고지 칸·보조선·가이드 글자는 따로 한 번만 그려 둔다 (펜을 움직일 때마다 글자까지 다시 그리면 iPad에서 버벅인다)
+  const background = useMemo(() => {
+    if (typeof document === 'undefined') return null
     const dpr = window.devicePixelRatio || 1
-    if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
-      canvas.width = Math.round(cssW * dpr)
-      canvas.height = Math.round(cssH * dpr)
-    }
-    const ctx = canvas.getContext('2d')
+    const bg = document.createElement('canvas')
+    bg.width = Math.max(1, Math.round(cssW * dpr))
+    bg.height = Math.max(1, Math.round(cssH * dpr))
+    const ctx = bg.getContext('2d')
+    if (!ctx) return null
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, cssW, cssH)
     for (const c of cells) {
       const x = c.col * cellPx
       const y = c.row * cellPx
@@ -86,12 +85,54 @@ export default function PracticeBoard({ stage, texts, fontId, onFont, onGraded, 
       ctx.lineWidth = 1
       ctx.strokeRect(x + 0.5, y + 0.5, cellPx - 1, cellPx - 1)
     }
+    return bg
+  }, [cells, cellPx, cssW, cssH, guide, fontReady, fontId])
+
+  const draw = useCallback(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const dpr = window.devicePixelRatio || 1
+    if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+      canvas.width = Math.round(cssW * dpr)
+      canvas.height = Math.round(cssH * dpr)
+    }
+    const ctx = canvas.getContext('2d')
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    if (background) ctx.drawImage(background, 0, 0)
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     for (const c of cells) {
       const own = cellStrokes[c.index] ?? []
       const current = live.current?.index === c.index ? [live.current.stroke] : []
       if (own.length + current.length > 0) drawCellStrokes(ctx, [...own, ...current], c.col * cellPx, c.row * cellPx, cellPx)
     }
-  }, [cells, cellPx, cssW, cssH, cellStrokes, guide, fontReady, fontId])
+  }, [background, cells, cellPx, cssW, cssH, cellStrokes])
+
+  // 펜 움직임은 1초에 100번 넘게 오므로 그리기는 화면 주기(프레임)마다 한 번만
+  const frameRef = useRef(0)
+  const drawSoon = useCallback(() => {
+    if (frameRef.current) return
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = 0
+      draw()
+    })
+  }, [draw])
+  useEffect(() => () => cancelAnimationFrame(frameRef.current), [])
+
+  // iPad Safari는 펜슬을 빠르게 다시 찍거나 길게 누르면 확대·선택 같은 자기 동작을 먼저 살펴 펜 입력이 잠깐 끊긴다 → 원고지 위에서는 막는다
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el) return undefined
+    const block = (e) => {
+      if (e.cancelable) e.preventDefault()
+    }
+    el.addEventListener('touchstart', block, { passive: false })
+    el.addEventListener('touchmove', block, { passive: false })
+    return () => {
+      el.removeEventListener('touchstart', block)
+      el.removeEventListener('touchmove', block)
+    }
+  }, [])
 
   useEffect(() => {
     draw()
@@ -156,7 +197,7 @@ export default function PracticeBoard({ stage, texts, fontId, onFont, onGraded, 
       const [bx, by] = toBoard(ev)
       cur.stroke.points.push([bx - cell.x, by - cell.y, ev.pressure || 0.5, Math.round(ev.timeStamp - cur.t0)])
     }
-    draw()
+    drawSoon()
   }
 
   const endStroke = (e) => {
