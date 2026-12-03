@@ -23,22 +23,54 @@ export function glyphPx(ctx, fontId, cellPx) {
   return (cellPx * SCORE_TUNING.GLYPH_FILL) / hangulRatio(ctx, fontFamily(fontId))
 }
 
+/** 글자 하나가 칸 안에서 차지할 수 있는 최대 비율 (가로·세로). 받침 있는 글자·넓은 글씨체가 칸 밖으로 넘치지 않게 */
+export const GLYPH_MAX = 0.9
+
+/**
+ * 잰 글자 상자(왼쪽·오른쪽·위·아래, 글자 크기 px 기준)를 칸에 맞춘다.
+ * 칸의 GLYPH_MAX를 넘으면 줄이고(scale < 1), 글자 상자 가운데를 칸 가운데에 놓는 그리기 위치를 돌려준다.
+ * → { scale, x, y }: 글자 크기에 scale을 곱하고, textAlign left·alphabetic 기준선으로 (칸 왼쪽 위 + x, + y)에 그린다
+ */
+export function fitGlyph({ left, right, ascent, descent }, cellPx, limit = GLYPH_MAX) {
+  const w = left + right
+  const h = ascent + descent
+  const ok = [left, right, ascent, descent].every(Number.isFinite) && w > 0 && h > 0
+  if (!ok) return null
+  const scale = Math.min(1, (cellPx * limit) / w, (cellPx * limit) / h)
+  return {
+    scale,
+    x: (cellPx - w * scale) / 2 + left * scale,
+    y: (cellPx - h * scale) / 2 + ascent * scale,
+  }
+}
+
 /**
  * 칸 (x, y)에 목표 글자를 그린다 (가이드·겹쳐 보기·조언 그림·채점 모눈 공용).
- * 모든 글자가 같은 기준선을 쓰도록 '가'가 칸 가운데 오게 맞춘다.
+ * 크기는 '가'의 높이가 칸의 80%가 되게 정하고, 그보다 큰 글자(받침·넓은 글씨체)는 칸의 90% 안으로 줄인다.
+ * 글자마다 자기 상자의 가운데를 칸 가운데에 놓는다.
  */
 export function drawTarget(ctx, ch, fontId, x, y, cellPx, { alpha = 1, color = TARGET_COLOR } = {}) {
   const px = glyphPx(ctx, fontId, cellPx)
+  const family = fontFamily(fontId)
   ctx.save()
-  ctx.font = `${px}px ${fontFamily(fontId)}`
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'alphabetic'
-  const m = ctx.measureText('가')
-  const asc = Number.isFinite(m?.actualBoundingBoxAscent) ? m.actualBoundingBoxAscent : px * 0.75
-  const desc = Number.isFinite(m?.actualBoundingBoxDescent) ? m.actualBoundingBoxDescent : px * 0.05
+  ctx.font = `${px}px ${family}`
+  const m = ctx.measureText(ch)
+  const fit = fitGlyph({
+    left: m?.actualBoundingBoxLeft, right: m?.actualBoundingBoxRight,
+    ascent: m?.actualBoundingBoxAscent, descent: m?.actualBoundingBoxDescent,
+  }, cellPx)
   ctx.globalAlpha = alpha
   ctx.fillStyle = color
-  ctx.fillText(ch, x + cellPx / 2, y + cellPx / 2 + (asc - desc) / 2)
+  ctx.textBaseline = 'alphabetic'
+  if (fit) {
+    ctx.font = `${px * fit.scale}px ${family}`
+    ctx.textAlign = 'left'
+    ctx.fillText(ch, x + fit.x, y + fit.y)
+  } else {
+    // 글자 상자를 못 재는 환경: 예전처럼 가운데 정렬
+    ctx.textAlign = 'center'
+    ctx.fillText(ch, x + cellPx / 2, y + cellPx / 2 + px * 0.35)
+  }
   ctx.restore()
 }
 

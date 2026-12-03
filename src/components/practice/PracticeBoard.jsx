@@ -25,6 +25,8 @@ export default function PracticeBoard({ stage, texts, fontId, onFont, onGraded, 
   const [erasing, setErasing] = useState(false)
   const [busy, setBusy] = useState(false)
   const live = useRef(null) // 쓰는 중인 획 { index, stroke, pointerId }
+  // 펜을 뗐지만 아직 상태(strokes)에 들어가기 전인 획. 그 틈에 그려도 획이 사라졌다 다시 나타나지 않게 계속 그린다
+  const finished = useRef([]) // [{ q(문제 번호), index(칸), stroke }]
   const sawPen = useRef(false)
   const fontStatus = useFontReady(fontId)
   const fontReady = fontStatus === 'ready'
@@ -52,17 +54,16 @@ export default function PracticeBoard({ stage, texts, fontId, onFont, onGraded, 
   const written = writtenFlags(strokes, texts.length)
   const unwritten = written.filter((w) => !w).length
 
-  const draw = useCallback(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
+  // 원고지 칸·보조선·가이드 글자는 따로 한 번만 그려 둔다 (펜을 움직일 때마다 글자까지 다시 그리면 iPad에서 버벅인다)
+  const background = useMemo(() => {
+    if (typeof document === 'undefined') return null
     const dpr = window.devicePixelRatio || 1
-    if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
-      canvas.width = Math.round(cssW * dpr)
-      canvas.height = Math.round(cssH * dpr)
-    }
-    const ctx = canvas.getContext('2d')
+    const bg = document.createElement('canvas')
+    bg.width = Math.max(1, Math.round(cssW * dpr))
+    bg.height = Math.max(1, Math.round(cssH * dpr))
+    const ctx = bg.getContext('2d')
+    if (!ctx) return null
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, cssW, cssH)
     for (const c of cells) {
       const x = c.col * cellPx
       const y = c.row * cellPx
@@ -86,12 +87,61 @@ export default function PracticeBoard({ stage, texts, fontId, onFont, onGraded, 
       ctx.lineWidth = 1
       ctx.strokeRect(x + 0.5, y + 0.5, cellPx - 1, cellPx - 1)
     }
+    return bg
+  }, [cells, cellPx, cssW, cssH, guide, fontReady, fontId])
+
+  const draw = useCallback(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const dpr = window.devicePixelRatio || 1
+    if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+      canvas.width = Math.round(cssW * dpr)
+      canvas.height = Math.round(cssH * dpr)
+    }
+    const ctx = canvas.getContext('2d')
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    if (background) ctx.drawImage(background, 0, 0)
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    // 상태에 들어간 획은 목록에서 뺀다 (같은 획 객체)
+    finished.current = finished.current.filter((f) => f.q === index && !(cellStrokes[f.index] ?? []).includes(f.stroke))
     for (const c of cells) {
       const own = cellStrokes[c.index] ?? []
+      const waiting = finished.current.filter((f) => f.index === c.index).map((f) => f.stroke)
       const current = live.current?.index === c.index ? [live.current.stroke] : []
-      if (own.length + current.length > 0) drawCellStrokes(ctx, [...own, ...current], c.col * cellPx, c.row * cellPx, cellPx)
+      const all = [...own, ...waiting, ...current]
+      if (all.length > 0) drawCellStrokes(ctx, all, c.col * cellPx, c.row * cellPx, cellPx)
     }
-  }, [cells, cellPx, cssW, cssH, cellStrokes, guide, fontReady, fontId])
+  }, [background, cells, cellPx, cssW, cssH, cellStrokes, index])
+
+  // 펜 움직임은 1초에 100번 넘게 오므로 그리기는 화면 주기(프레임)마다 한 번만.
+  // 예약한 그리기는 실행될 때의 최신 draw로 그린다 (예약할 때의 옛 정보로 그리면 방금 쓴 획이 지워진다)
+  const drawRef = useRef(draw)
+  drawRef.current = draw
+  const frameRef = useRef(0)
+  const drawSoon = useCallback(() => {
+    if (frameRef.current) return
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = 0
+      drawRef.current()
+    })
+  }, [])
+  useEffect(() => () => cancelAnimationFrame(frameRef.current), [])
+
+  // iPad Safari는 펜슬을 빠르게 다시 찍거나 길게 누르면 확대·선택 같은 자기 동작을 먼저 살펴 펜 입력이 잠깐 끊긴다 → 원고지 위에서는 막는다
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el) return undefined
+    const block = (e) => {
+      if (e.cancelable) e.preventDefault()
+    }
+    el.addEventListener('touchstart', block, { passive: false })
+    el.addEventListener('touchmove', block, { passive: false })
+    return () => {
+      el.removeEventListener('touchstart', block)
+      el.removeEventListener('touchmove', block)
+    }
+  }, [])
 
   useEffect(() => {
     draw()
@@ -156,13 +206,15 @@ export default function PracticeBoard({ stage, texts, fontId, onFont, onGraded, 
       const [bx, by] = toBoard(ev)
       cur.stroke.points.push([bx - cell.x, by - cell.y, ev.pressure || 0.5, Math.round(ev.timeStamp - cur.t0)])
     }
-    draw()
+    drawSoon()
   }
 
   const endStroke = (e) => {
     const cur = live.current
     if (!cur || cur.pointerId !== e.pointerId) return
     live.current = null
+    finished.current = [...finished.current, { q: index, index: cur.index, stroke: cur.stroke }]
+    drawRef.current() // 마지막 움직임까지 바로 보이게
     updateCells((list) => {
       list[cur.index] = [...(list[cur.index] ?? []), cur.stroke]
       return list

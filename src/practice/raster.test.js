@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { gridFromImageData, strokesGrid } from './raster'
+import { gridFromImageData, strokesGrid, fitGlyph } from './raster'
 import { bbox } from './score'
 
 const N = 64
@@ -35,5 +35,31 @@ describe('raster', () => {
     const g = strokesGrid([{ points: [[-50, 200, 0.5, 0], [50, 50, 0.5, 1], [400, -300, 0.5, 2]] }, { points: [] }])
     expect(ink(g, 32, 32)).toBe(1)
     expect(g.data.length).toBe(N * N)
+  })
+})
+
+describe('fitGlyph', () => {
+  it('keeps a glyph that already fits, centered on its own box', () => {
+    const f = fitGlyph({ left: 40, right: 40, ascent: 70, descent: 10 }, 100)
+    expect(f.scale).toBe(1)
+    expect(f.x).toBe(10 + 40) // 왼쪽 여백 10 + 글자 왼쪽 쪽
+    expect(f.y).toBe(10 + 70) // 위 여백 10 + 기준선 위 높이
+  })
+
+  it('shrinks a tall glyph (받침) to 90% of the cell height', () => {
+    const f = fitGlyph({ left: 40, right: 40, ascent: 80, descent: 40 }, 100) // 높이 120
+    expect(f.scale).toBeCloseTo(0.75)
+    expect(f.y).toBeCloseTo(5 + 80 * 0.75)
+  })
+
+  it('shrinks a wide glyph (넓은 글씨체) to 90% of the cell width', () => {
+    const f = fitGlyph({ left: 75, right: 75, ascent: 50, descent: 10 }, 100) // 폭 150
+    expect(f.scale).toBeCloseTo(0.6)
+    expect(f.x).toBeCloseTo(5 + 75 * 0.6)
+  })
+
+  it('returns null when the box cannot be measured', () => {
+    expect(fitGlyph({ left: NaN, right: 1, ascent: 1, descent: 1 }, 100)).toBeNull()
+    expect(fitGlyph({ left: 0, right: 0, ascent: 0, descent: 0 }, 100)).toBeNull()
   })
 })
