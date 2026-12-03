@@ -114,15 +114,18 @@ export default function PracticeBoard({ stage, texts, fontId, onFont, onGraded, 
     }
   }, [background, cells, cellPx, cssW, cssH, cellStrokes, index])
 
-  // 펜 움직임은 1초에 100번 넘게 오므로 그리기는 화면 주기(프레임)마다 한 번만
+  // 펜 움직임은 1초에 100번 넘게 오므로 그리기는 화면 주기(프레임)마다 한 번만.
+  // 예약한 그리기는 실행될 때의 최신 draw로 그린다 (예약할 때의 옛 정보로 그리면 방금 쓴 획이 지워진다)
+  const drawRef = useRef(draw)
+  drawRef.current = draw
   const frameRef = useRef(0)
   const drawSoon = useCallback(() => {
     if (frameRef.current) return
     frameRef.current = requestAnimationFrame(() => {
       frameRef.current = 0
-      draw()
+      drawRef.current()
     })
-  }, [draw])
+  }, [])
   useEffect(() => () => cancelAnimationFrame(frameRef.current), [])
 
   // iPad Safari는 펜슬을 빠르게 다시 찍거나 길게 누르면 확대·선택 같은 자기 동작을 먼저 살펴 펜 입력이 잠깐 끊긴다 → 원고지 위에서는 막는다
@@ -211,6 +214,7 @@ export default function PracticeBoard({ stage, texts, fontId, onFont, onGraded, 
     if (!cur || cur.pointerId !== e.pointerId) return
     live.current = null
     finished.current = [...finished.current, { q: index, index: cur.index, stroke: cur.stroke }]
+    drawRef.current() // 마지막 움직임까지 바로 보이게
     updateCells((list) => {
       list[cur.index] = [...(list[cur.index] ?? []), cur.stroke]
       return list
