@@ -25,6 +25,8 @@ export default function PracticeBoard({ stage, texts, fontId, onFont, onGraded, 
   const [erasing, setErasing] = useState(false)
   const [busy, setBusy] = useState(false)
   const live = useRef(null) // 쓰는 중인 획 { index, stroke, pointerId }
+  // 펜을 뗐지만 아직 상태(strokes)에 들어가기 전인 획. 그 틈에 그려도 획이 사라졌다 다시 나타나지 않게 계속 그린다
+  const finished = useRef([]) // [{ q(문제 번호), index(칸), stroke }]
   const sawPen = useRef(false)
   const fontStatus = useFontReady(fontId)
   const fontReady = fontStatus === 'ready'
@@ -101,12 +103,16 @@ export default function PracticeBoard({ stage, texts, fontId, onFont, onGraded, 
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     if (background) ctx.drawImage(background, 0, 0)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    // 상태에 들어간 획은 목록에서 뺀다 (같은 획 객체)
+    finished.current = finished.current.filter((f) => f.q === index && !(cellStrokes[f.index] ?? []).includes(f.stroke))
     for (const c of cells) {
       const own = cellStrokes[c.index] ?? []
+      const waiting = finished.current.filter((f) => f.index === c.index).map((f) => f.stroke)
       const current = live.current?.index === c.index ? [live.current.stroke] : []
-      if (own.length + current.length > 0) drawCellStrokes(ctx, [...own, ...current], c.col * cellPx, c.row * cellPx, cellPx)
+      const all = [...own, ...waiting, ...current]
+      if (all.length > 0) drawCellStrokes(ctx, all, c.col * cellPx, c.row * cellPx, cellPx)
     }
-  }, [background, cells, cellPx, cssW, cssH, cellStrokes])
+  }, [background, cells, cellPx, cssW, cssH, cellStrokes, index])
 
   // 펜 움직임은 1초에 100번 넘게 오므로 그리기는 화면 주기(프레임)마다 한 번만
   const frameRef = useRef(0)
@@ -204,6 +210,7 @@ export default function PracticeBoard({ stage, texts, fontId, onFont, onGraded, 
     const cur = live.current
     if (!cur || cur.pointerId !== e.pointerId) return
     live.current = null
+    finished.current = [...finished.current, { q: index, index: cur.index, stroke: cur.stroke }]
     updateCells((list) => {
       list[cur.index] = [...(list[cur.index] ?? []), cur.stroke]
       return list
