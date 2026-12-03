@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>또박 — 연결할 수 없어요</title>
+  <meta name="theme-color" content="#ffffff" />
+  <style>
+    :root { --ink: #1f2a44; --ink-2: #5a6478; --yellow: #ffd84d; --bg: #f3f5f9; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: var(--bg); color: var(--ink);
+      font-family: "IBM Plex Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; padding: 24px; }
+    main { max-width: 26rem; text-align: center; }
+    .logo { display: inline-block; font-size: 40px; font-weight: 700; letter-spacing: -0.02em;
+      background: linear-gradient(transparent 62%, var(--yellow) 62%, var(--yellow) 88%, transparent 88%); }
+    h1 { font-size: 20px; margin: 20px 0 8px; }
+    p { margin: 0 0 6px; color: var(--ink-2); line-height: 1.6; }
+    button { margin-top: 20px; padding: 12px 28px; border: 0; border-radius: 12px; background: var(--yellow);
+      color: var(--ink); font: inherit; font-weight: 600; font-size: 16px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <span class="logo">또박</span>
+    <h1>지금은 또박 서버에 연결할 수 없어요</h1>
+    <p>서버를 켜 둔 PC가 꺼져 있거나 잠자기 상태일 수 있어요.</p>
+    <p>PC에서 start-app.bat을 실행하고 30초쯤 뒤에 다시 열어 주세요.</p>
+    <button type="button" onclick="location.reload()">다시 연결하기</button>
+  </main>
+</body>
+</html>
